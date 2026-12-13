@@ -1,0 +1,54 @@
+name: Compilar APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Dependencias del sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip autoconf automake libtool pkg-config \
+            zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev build-essential ccache \
+            libltdl-dev libtool-bin gettext
+
+      - name: Instalar Buildozer
+        run: |
+          python -m pip install --upgrade pip
+          pip install buildozer "cython==0.29.36" setuptools virtualenv
+
+      # Primera pasada: solo sirve para que Buildozer descargue el SDK y el NDK.
+      # Se espera que termine con error en "aidl" (bug con build-tools de prueba).
+      - name: Descargar SDK y NDK
+        run: buildozer android debug || true
+
+      - name: Instalar build-tools estables
+        run: |
+          SDK="$HOME/.buildozer/android/platform/android-sdk"
+          yes | "$SDK/tools/bin/sdkmanager" --sdk_root="$SDK" "build-tools;34.0.0" || true
+          ls "$SDK/build-tools"
+
+      - name: Compilar APK
+        run: buildozer android debug
+
+      - name: Subir el APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RoseValleyHelper-APK
+          path: bin/*.apk
